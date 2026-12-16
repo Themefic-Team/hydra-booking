@@ -10,6 +10,17 @@ class BookingMeta {
 	public function __construct() {
 	}
 
+	/**
+	 * Keep only real table columns (excluding id); array keys are used as SQL identifiers.
+	 */
+	private function filter_columns( $request ) {
+		if ( ! is_array( $request ) ) {
+			return array();
+		}
+		$allowed = array( 'booking_id', 'meta_key', 'value', 'created_at', 'updated_at' ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		return array_intersect_key( $request, array_flip( $allowed ) );
+	}
+
 		/**
 		 * Run the database migration.
 		 */
@@ -60,10 +71,12 @@ class BookingMeta {
 			$request['value'] = json_encode($request['value']);
 		}
 
+		$data = $this->filter_columns( $request );
+
 		// insert availability // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 		$result = $wpdb->insert(
 			$table_name,
-			$request
+			$data
 		);
 
 		if ( $result === false ) {
@@ -84,16 +97,24 @@ class BookingMeta {
 
 		$table_name = $wpdb->prefix . $this->table;
 
-		$id = $request['id'];
-		unset( $request['id'] );
+		$id = isset( $request['id'] ) ? (int) $request['id'] : 0;
+		if ( $id <= 0 ) {
+			return false;
+		}
 
-		if($request['value'] && is_array($request['value'])) {
+		if ( ! empty( $request['value'] ) && is_array( $request['value'] ) ) {
 			$request['value'] = json_encode($request['value']);
+		}
+
+		// $wpdb->update() does not escape column names, so only known columns may pass.
+		$data = $this->filter_columns( $request );
+		if ( empty( $data ) ) {
+			return false;
 		}
 		// Update availability // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 		$result = $wpdb->update(
 			$table_name,
-			$request,
+			$data,
 			array( 'id' => $id )
 		);
 

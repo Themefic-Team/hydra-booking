@@ -104,19 +104,65 @@ class Notification {
     }
 
     // Mark as Read
-    public function MarkAsRead(){
-        $request = json_decode( file_get_contents( 'php://input' ), true );
+    // Only the notification IDs are taken from the request; everything else is read
+    // from the database, so client-supplied keys never reach the SQL query.
+    public function MarkAsRead( $request ){
+        $body = $request->get_json_params();
+        if ( ! is_array( $body ) ) {
+            $body = json_decode( $request->get_body(), true );
+        }
 
-        if(is_array($request)){
-            $meta = new Meta();
-
-             foreach ($request as $key => $data) { 
-                 $data['value']['status'] = 'read';
-                 $data['value'] = json_encode($data['value']);
-
-                $meta->update($data);
+        $ids = array();
+        if ( is_array( $body ) ) {
+            foreach ( $body as $item ) {
+                if ( is_array( $item ) && isset( $item['id'] ) && is_numeric( $item['id'] ) && (int) $item['id'] > 0 ) {
+                    $ids[] = (int) $item['id'];
+                }
             }
         }
+        $ids = array_unique( $ids );
+
+        // A host may only mark their own notifications as read.
+        $host_id = null;
+        $current_user = wp_get_current_user();
+        if ( ! current_user_can( 'manage_options' ) && in_array( 'tfhb_host', (array) $current_user->roles, true ) ) {
+            $host     = new Host();
+            $HostData = $host->getHostByUserId( $current_user->ID );
+            $host_id  = ! empty( $HostData->id ) ? (int) $HostData->id : 0;
+        }
+
+        $meta = new Meta();
+        foreach ( $ids as $id ) {
+            $rows = $meta->get(
+                array(
+                    array( 'id', '=', $id ),
+                    array( 'meta_key', '=', 'notification' ),
+                ),
+                1
+            );
+            if ( empty( $rows ) ) {
+                continue;
+            }
+            $row = $rows[0];
+
+            if ( null !== $host_id && (int) $row->object_id !== $host_id ) {
+                continue;
+            }
+
+            $value = json_decode( $row->value, true );
+            if ( ! is_array( $value ) ) {
+                $value = array();
+            }
+            $value['status'] = 'read';
+
+            $meta->update(
+                array(
+                    'id'    => $id,
+                    'value' => wp_json_encode( $value ),
+                )
+            );
+        }
+
         $data = array(
             'status'     => true, 
             'message'     =>  __('Notification Marked as Read', 'hydra-booking'),
