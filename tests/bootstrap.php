@@ -147,8 +147,10 @@ class Tfhb_Test_Store {
 	public static $attendees = array();
 	public static $booking_meta = array();
 	public static $orders = array();
+	public static $hosts = array();
 
 	public static function reset() {
+		self::$hosts                    = array();
 		self::$meetings                 = array();
 		self::$bookings                 = array();
 		self::$attendees                = array();
