@@ -31,37 +31,62 @@ class NoticeController
 
         $email = sanitize_email(wp_unslash($_POST['email']));
         $api_url = $this->api_base_url . '?action=tfur_user_register';
+
+        // The portal creates the account, generates the license and sends the e-mail
+        // in the same request, so it can take a while. Never forward the site's own
+        // cookies (auth cookies) to the remote portal.
         $response = wp_remote_post($api_url, [
-            'timeout' => 10,
+            'timeout' => 45,
             'body'    => [
                 'key' => $email,
                 'url' => TFHB_URL
             ],
-            'cookies' => $_COOKIE,
         ]);
 
-
         if (is_wp_error($response)) {
-            /* translators: %s: Error message */
-            wp_send_json_error(['message' => sprintf(__('API request failed: %s', 'hydra-booking'), $response->get_error_message())]);
-        }
+            $error_message = $response->get_error_message();
 
-        $response_body = json_decode(wp_remote_retrieve_body($response), true);
-
-        if ($response_body['data']['status']) {
-            wp_send_json_success(['message' => __('Check your inbox and set a password for free licensing!', 'hydra-booking')]);
-        } else {
-            if (!empty($response_body['data']['exits'])) {
-                wp_send_json_error([
-                    'message' => $response_body['data']['message'],
-                    'exits'   => $response_body['data']['exits']
+            // The request timed out on our side, but the portal usually finishes the
+            // registration and mails the key anyway. Move the user to the key step.
+            if (false !== stripos($error_message, 'timed out') || false !== stripos($error_message, 'cURL error 28')) {
+                wp_send_json_success([
+                    'status'  => 'pending',
+                    'message' => __('The license server is taking longer than usual. If the license key arrived in your inbox, paste it below.', 'hydra-booking'),
                 ]);
-            } else {
-                wp_send_json_error(['message' => $response_body['data']['message'] ?? __('Something went wrong.', 'hydra-booking')]);
             }
+
+            /* translators: %s: Error message */
+            wp_send_json_error(['message' => sprintf(__('API request failed: %s', 'hydra-booking'), $error_message)]);
         }
 
-        wp_die();
+        $raw_body      = preg_replace('/^\xEF\xBB\xBF/', '', trim(wp_remote_retrieve_body($response)));
+        $response_body = json_decode($raw_body, true);
+
+        if (!is_array($response_body)) {
+            wp_send_json_error([
+                'message' => __('Unexpected response from the license server. If you received the license key by e-mail, paste it using "I already have a license key".', 'hydra-booking'),
+            ]);
+        }
+
+        $data = isset($response_body['data']) && is_array($response_body['data']) ? $response_body['data'] : [];
+
+        // Already registered on the portal: the key must be taken from the portal.
+        if (!empty($data['exits'])) {
+            wp_send_json_error([
+                'message' => !empty($data['message']) ? $data['message'] : __('This email is already registered.', 'hydra-booking'),
+                'exits'   => true,
+            ]);
+        }
+
+        // New registration: account + license created and mailed.
+        if (!empty($data['status'])) {
+            wp_send_json_success([
+                'status'  => 'sent',
+                'message' => __('Check your inbox and set a password for free licensing!', 'hydra-booking'),
+            ]);
+        }
+
+        wp_send_json_error(['message' => !empty($data['message']) ? $data['message'] : __('Something went wrong.', 'hydra-booking')]);
     }
 
     // Add To Cart Callback
@@ -82,7 +107,6 @@ class NoticeController
                 'key' => $key,
                 'url' => TFHB_URL
             ],
-            'cookies' => $_COOKIE,
         ]);
 
         if (is_wp_error($response)) {
