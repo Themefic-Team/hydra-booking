@@ -50,6 +50,16 @@ class BookingController {
 		return (int) $booking_record->host_id === (int) $host_data->id;
 	}
 
+	/**
+	 * Host-table id (wp_tfhb_hosts.id) of the logged-in user, or 0 if the user has no host record.
+	 * bookings.host_id stores this id, not the WordPress user id.
+	 */
+	private function tfhb_get_current_host_id() {
+		$host      = new Host();
+		$host_data = $host->getHostByUserId( get_current_user_id() );
+		return ! empty( $host_data->id ) ? (int) $host_data->id : 0;
+	}
+
 	public function init() {
 	}
 
@@ -746,6 +756,17 @@ class BookingController {
 		$meeting      = new Meeting();
 		$MeetingsList = $meeting->get();
 
+		// Non-admins only see (and can book into) meetings they host; CreateBooking enforces the same rule.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			$current_host_id = $this->tfhb_get_current_host_id();
+			$MeetingsList    = array_filter(
+				is_array( $MeetingsList ) ? $MeetingsList : array(),
+				function ( $single ) use ( $current_host_id ) {
+					return ! empty( $current_host_id ) && isset( $single->host_id ) && (int) $single->host_id === $current_host_id;
+				}
+			);
+		}
+
 		$meeting_array = array();
 		foreach ( $MeetingsList as $single ) {
 			$meeting_array[] = array(
@@ -957,6 +978,27 @@ class BookingController {
 		$availability_data  = $meeting_row ? $date_time->GetAvailabilityData( $meeting_row ) : array();
 		$host_time_zone     = BookingTime::tz( isset( $availability_data['time_zone'] ) ? $availability_data['time_zone'] : '', 'UTC' )->getName();
 
+		// The meeting must exist, and a non-admin may only book into a meeting they host.
+		// host_id is always taken from the server-side meeting record, never from the request.
+		if ( empty( $meeting_row ) ) {
+			return new \WP_Error( 'rest_invalid_meeting', __( 'Invalid meeting.', 'hydra-booking' ), array( 'status' => 400 ) );
+		}
+		if ( ! current_user_can( 'manage_options' ) ) {
+			$current_host_id = $this->tfhb_get_current_host_id();
+			if ( empty( $current_host_id ) || (int) $meeting_row->host_id !== $current_host_id ) {
+				return new \WP_Error( 'rest_forbidden', __( 'You are not allowed to book this meeting.', 'hydra-booking' ), array( 'status' => 403 ) );
+			}
+		}
+
+		// Booking status: an empty value falls back to 'pending'; anything else must be a known status.
+		$allowed_status = array( 'pending', 'confirmed', 'canceled', 'schedule', 'approved', 'completed' );
+		$status         = ! empty( $request['status'] ) ? sanitize_key( $request['status'] ) : 'pending';
+		if ( ! in_array( $status, $allowed_status, true ) ) {
+			return new \WP_Error( 'rest_invalid_status', __( 'Invalid booking status.', 'hydra-booking' ), array( 'status' => 400 ) );
+		}
+		// The status-based action hooks below read $request['status'].
+		$request['status'] = $status;
+
 		if ( ! empty( $slot['host_date'] ) && ! empty( $slot['host_start'] ) && ! empty( $slot['host_end'] ) ) {
 			$host_date  = $slot['host_date'];
 			$host_start = $slot['host_start'];
@@ -989,7 +1031,7 @@ class BookingController {
 				'end_time'               => $host_end,
 				'meeting_dates'          => $host_date,
 				'availability_time_zone' => $host_time_zone,
-				'status'                 => isset( $request['status'] ) ? sanitize_text_field( $request['status'] ) : '',
+				'status'                 => $status,
 			);
 
 			// Booking Update
@@ -1002,14 +1044,14 @@ class BookingController {
 		} else {
 			$data = array(
 				'meeting_id'             => $meeting_id,
-				'host_id'                => isset( $request['host'] ) ? $request['host'] : '',
+				'host_id'                => (int) $meeting_row->host_id,
 				'hash'                   => wp_generate_password( 32, false ),
 				'meeting_dates'          => $host_date,
 				'availability_time_zone' => $host_time_zone,
 				'start_time'             => $host_start,
 				'end_time'               => $host_end,
 				'meeting_locations'      => '',
-				'status'                 => isset( $request['status'] ) ? $request['status'] : '',
+				'status'                 => $status,
 			);
 
 			// Insert booking
@@ -1079,12 +1121,10 @@ class BookingController {
 		}
 
 
-		// booking Lists
-		$booking_List = $booking->get();
-		// Return response
+		// Return response. The site-wide booking list is intentionally not returned here:
+		// it exposed every host's bookings (and hashes) and the create/update screens do not use it.
 		$data = array(
 			'status'  => true,
-			'booking' => $booking_List,
 			'message' => ! empty( $request['id'] ) ? __('Booking Updated Successfully', 'hydra-booking') : __('Booking Created Successfully', 'hydra-booking'),
 		);
 
@@ -1117,20 +1157,16 @@ class BookingController {
 			do_action( 'hydra_booking/after_booking_deleted', $single_booking_meta );
 		}
 		$bookingDelete = $booking->delete( $booking_id );
-		// Resolve the acting user's role from the authenticated session, never from client input.
-		$current_user  = wp_get_current_user();
-		// get user role
-		$current_user_role = ! empty( $current_user->roles[0] ) ? $current_user->roles[0] : '';
-		$current_user_id   = $current_user->ID;
 
-		if ( ! empty( $current_user_role ) && 'administrator' == $current_user_role ) {
+		// Scope is resolved from the authenticated session, never from client input.
+		// Admins get every booking back; everyone else only their own. The last get() argument filters
+		// bookings.host_id, which stores the host-table id ($HostData->id). Host rows have no host_id
+		// column, so the previous $HostData->host_id was null and returned every booking on the site.
+		if ( current_user_can( 'manage_options' ) ) {
 			$bookingsList = $booking->get( null, true );
-		}
-		if ( ! empty( $current_user_role ) && 'tfhb_host' == $current_user_role ) {
-			$host         = new Host();
-			$HostData     = $host->getHostByUserId( $current_user_id );
-			$bookingsList = $booking->get( null, true, false, false, false, false, $HostData->host_id );
-
+		} else {
+			$current_host_id = $this->tfhb_get_current_host_id();
+			$bookingsList    = ! empty( $current_host_id ) ? $booking->get( null, true, false, false, false, false, $current_host_id ) : array();
 		}
 		
 		// One calendar event per occurrence, with the UTC offset of the booking's timezone
@@ -1889,9 +1925,13 @@ class BookingController {
 	// Update Booking Bulk Option
 	public function updateBulkStatus() {
 		$request       = json_decode( file_get_contents( 'php://input' ), true );
-		$status    = $request['status'];
-		$items    = $request['items'];
-		$booking_owner = !empty($request['host']) ? $request['host'] : '';
+		$status    = isset( $request['status'] ) ? sanitize_key( $request['status'] ) : '';
+		$items    = isset( $request['items'] ) ? $request['items'] : array();
+
+		$allowed_status = array( 'delete', 'pending', 'confirmed', 'canceled', 'schedule', 'approved', 'completed' );
+		if ( ! in_array( $status, $allowed_status, true ) ) {
+			return new \WP_Error( 'rest_invalid_status', __( 'Invalid booking status.', 'hydra-booking' ), array( 'status' => 400 ) );
+		}
 
 		// Only keep booking ids the current user is actually allowed to touch.
 		$items = ! empty( $items ) ? array_values( array_filter( $items, array( $this, 'tfhb_verify_booking_ownership' ) ) ) : $items;
@@ -1909,30 +1949,24 @@ class BookingController {
 				foreach($items as $item){
 					$data = array(
 						'id'     => $item,
-						'status' => isset( $status ) ? sanitize_text_field( $status ) : '',
+						'status' => $status,
 					);
-	
+
 					// Booking Update
 					$bookingUpdate = $booking->update( $data );
 				}
 			}
 		}
-		
 
-		if(!empty($booking_owner)){
-			$current_user = get_userdata( $booking_owner );
-			// get user role
-			$current_user_role = ! empty( $current_user->roles[0] ) ? $current_user->roles[0] : '';
-			$current_user_id   = $current_user->ID;
-		}
 
-		if ( ! empty( $current_user_role ) && 'tfhb_host' == $current_user_role ) {
-			$host         = new Host();
-			$HostData     = $host->getHostByUserId( $current_user_id );
-			$bookingsList = $booking->get( null, true, false, false, false, false, $HostData->user_id );
-
-		}else{
+		// Scope the returned list from the authenticated session, never from a client-supplied
+		// 'host' value (the list screen never sends one, so hosts used to get every booking back).
+		// The last get() argument filters bookings.host_id, which stores the host-table id.
+		if ( current_user_can( 'manage_options' ) ) {
 			$bookingsList = $booking->get( null, true );
+		} else {
+			$current_host_id = $this->tfhb_get_current_host_id();
+			$bookingsList    = ! empty( $current_host_id ) ? $booking->get( null, true, false, false, false, false, $current_host_id ) : array();
 		}
 
 		// One calendar event per occurrence, with the UTC offset of the booking's timezone

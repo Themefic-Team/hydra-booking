@@ -2049,10 +2049,12 @@ class MeetingController
 		$country = new CountryController();
 		$currency_list = $country->currency_list();
 
+		// Never return the raw integration settings option here: it holds site-wide secrets
+		// (PayPal secret_key, Zoom/Twilio/Telegram tokens, API keys) and this route is open to hosts.
+		// The meeting editor only needs the boolean availability map above.
 		$data = array(
 			'status'        => true,
-			'integrations' => $integrations,
-			'_tfhb_integration_settings' => $_tfhb_integration_settings,
+			'integrations'  => $integrations,
 			'currency_list' => $currency_list,
 		);
 		return rest_ensure_response($data);

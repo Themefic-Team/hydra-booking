@@ -4,7 +4,7 @@ Tags: appointments, booking, calendar, scheduling, appointment booking
 Requires at least: 6.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.12
+Stable tag: 1.2.13
 License: GPL-2.0+
 License URI: http://www.gnu.org/licenses/gpl-2.0.txt
 
@@ -217,6 +217,16 @@ There are several well-known appointment booking plugins available for WordPress
 13. Slack, Twilio, Telegram Settings
 
 == Changelog ==
+
+= 1.2.13 – Dec 24, 2026 = 
+- Security: Fixed a SQL injection vulnerability in the notification endpoint.
+- Security: Fixed an XSS issue in the booking calendar script.
+- Security: Fixed access control issues in booking, meeting, host and notification endpoints.
+- Security: Integration settings (API keys and tokens) are no longer exposed to hosts.
+- Hardening: Improved input validation and sanitization.
+- Fix: An invalid booking box no longer breaks other calendars on the same page.
+- Fix: Improved the free license key flow.
+- Fix: The booking confirmation screen now stays centered with any theme.
 
 = 1.2.12 – Nov 24, 2026 = 
 - Improved: Security and System stability improved.

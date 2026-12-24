@@ -164,7 +164,9 @@ class HostsController
 			array(
 				'methods'  => 'GET',
 				'callback' => array($this, 'filterHosts'),
-				'permission_callback' =>  array(new RouteController(), 'tfhb_manage_hosts_permission'),
+				// SECURITY: same gate as /hosts/lists. This endpoint searches the full host
+				// directory, so a host who may not list all hosts must not search it either.
+				'permission_callback' =>  array(new RouteController(), 'tfhb_manage_options_permission'),
 				'args'     => array(
 					'title' => array(
 						'sanitize_callback' => 'sanitize_text_field',
@@ -174,6 +176,19 @@ class HostsController
 		);
 	}
 
+
+	/**
+	 * Whether the current user may read every host record.
+	 *
+	 * Mirrors tfhb_manage_options_permission(), the gate on /hosts/lists: admins, plus
+	 * hosts an admin granted "Settings" permission to under Hosts Settings.
+	 *
+	 * @return bool
+	 */
+	private function can_view_all_hosts()
+	{
+		return current_user_can('manage_options') || current_user_can('tfhb_manage_settings');
+	}
 
 	public function getHostsData()
 	{
@@ -211,6 +226,11 @@ class HostsController
 	public function filterHosts($request)
 	{
 		$filterData = $request->get_param('filterData');
+		$filterData = is_array($filterData) ? $filterData : array();
+		// Only the name filter is supported; drop anything else the client sends.
+		$filterData = array(
+			'name' => isset($filterData['name']) && is_scalar($filterData['name']) ? sanitize_text_field(wp_unslash($filterData['name'])) : '',
+		);
 		// Hosts Lists
 		$host      = new Host();
 		$HostsList = $host->get('', $filterData);
@@ -435,10 +455,10 @@ class HostsController
 	public function getTheHostData($request)
 	{
 
-		$id = $request['id'];
+		$id = absint($request['id']);
 
 		// Check if user is selected
-		if (empty($id) || $id == 0) {
+		if (empty($id)) {
 			return rest_ensure_response(
 				array(
 					'status'  => false,
@@ -458,6 +478,18 @@ class HostsController
 				)
 			);
 		}
+
+		// SECURITY: a host may only read their own record. Users allowed to see the
+		// whole host directory (/hosts/lists) may read any host.
+		if (! $this->can_view_all_hosts() && (int) $HostData->user_id !== get_current_user_id()) {
+			return rest_ensure_response(
+				array(
+					'status'  => false,
+					'message' => __('You do not have permission to view this host.', 'hydra-booking'),
+				)
+			);
+		}
+
 		$_tfhb_host_availability_settings = get_user_meta($HostData->user_id, '_tfhb_host', true);
 		if (! empty($_tfhb_host_availability_settings['availability'])) {
 			$HostData->availability = $_tfhb_host_availability_settings['availability'];

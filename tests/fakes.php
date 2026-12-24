@@ -6,14 +6,44 @@
 namespace HydraBooking\DB {
 
 class Meeting {
-	public function get( $id ) {
+	public function get( $id = null ) {
+		// No id: the full meeting list, like the real repository.
+		if ( null === $id ) {
+			return array_values( \Tfhb_Test_Store::$meetings );
+		}
 		return isset( \Tfhb_Test_Store::$meetings[ $id ] ) ? \Tfhb_Test_Store::$meetings[ $id ] : null;
 	}
 }
 
 class Booking {
-	public function get( $id ) {
-		return isset( \Tfhb_Test_Store::$bookings[ $id ] ) ? clone \Tfhb_Test_Store::$bookings[ $id ] : null;
+	public function get( $id = null, $join = false, $FirstOrFaill = false, $custom = false, $orderBy = null, $limit = null, $user_id = null ) {
+		// Scalar id: one row. Null: the list, filtered on bookings.host_id when $user_id is given
+		// (the same column the real Booking::get() filters on).
+		if ( null !== $id && ! is_array( $id ) ) {
+			return isset( \Tfhb_Test_Store::$bookings[ $id ] ) ? clone \Tfhb_Test_Store::$bookings[ $id ] : null;
+		}
+		$rows = array();
+		foreach ( \Tfhb_Test_Store::$bookings as $booking ) {
+			if ( null !== $user_id && (int) $booking->host_id !== (int) $user_id ) {
+				continue;
+			}
+			$rows[] = clone $booking;
+		}
+		return $rows;
+	}
+
+	public function add( $data ) {
+		$id = count( \Tfhb_Test_Store::$bookings ) + 1;
+		while ( isset( \Tfhb_Test_Store::$bookings[ $id ] ) ) {
+			$id++;
+		}
+		\Tfhb_Test_Store::$bookings[ $id ] = (object) array_merge( array( 'id' => $id ), $data );
+		return array( 'status' => true, 'insert_id' => $id );
+	}
+
+	public function delete( $id ) {
+		unset( \Tfhb_Test_Store::$bookings[ $id ] );
+		return true;
 	}
 
 	public function update( $data ) {
@@ -44,6 +74,15 @@ class Booking {
 }
 
 class Attendees {
+	public function add( $data ) {
+		$id = count( \Tfhb_Test_Store::$attendees ) + 1;
+		while ( isset( \Tfhb_Test_Store::$attendees[ $id ] ) ) {
+			$id++;
+		}
+		\Tfhb_Test_Store::$attendees[ $id ] = (object) array_merge( array( 'id' => $id ), $data );
+		return $id;
+	}
+
 	public function claimStatusChange( $id, $expected_status, $new_status ) {
 		if ( ! isset( \Tfhb_Test_Store::$attendees[ $id ] ) || (string) \Tfhb_Test_Store::$attendees[ $id ]->status !== (string) $expected_status ) {
 			return false;
@@ -152,6 +191,19 @@ class Transactions {
 
 class Host {
 	public function get( $id ) {
+		return null;
+	}
+
+	public function getHostById( $id ) {
+		return isset( \Tfhb_Test_Store::$hosts[ $id ] ) ? \Tfhb_Test_Store::$hosts[ $id ] : null;
+	}
+
+	public function getHostByUserId( $user_id ) {
+		foreach ( \Tfhb_Test_Store::$hosts as $host ) {
+			if ( (int) $host->user_id === (int) $user_id ) {
+				return $host;
+			}
+		}
 		return null;
 	}
 }

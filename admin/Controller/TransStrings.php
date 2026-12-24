@@ -479,6 +479,14 @@ namespace HydraBooking\Admin\Controller;
             'You already used this email. Use another email address or click on the following link to obtain the previous license key.' => __('You already used this email. Use another email address or click on the following link to obtain the previous license key.', 'hydra-booking'),
             'Check your inbox and set a password for your security then paste the license key below.' => __('Check your inbox and set a password for your security then paste the license key below.', 'hydra-booking'),
             'Sent successfully!' => __('Sent successfully!', 'hydra-booking'),
+            'Already registered!' => __('Already registered!', 'hydra-booking'),
+            'Activate your License' => __('Activate your License', 'hydra-booking'),
+            'This email is already registered. Log in to your portal to get your license key, then paste it below.' => __('This email is already registered. Log in to your portal to get your license key, then paste it below.', 'hydra-booking'),
+            'I already have a license key' => __('I already have a license key', 'hydra-booking'),
+            'Use a different email' => __('Use a different email', 'hydra-booking'),
+            'Something went wrong.' => __('Something went wrong.', 'hydra-booking'),
+            'Failed to connect to the server.' => __('Failed to connect to the server.', 'hydra-booking'),
+            'Unexpected response from the server. If you received the license key by e-mail, use "I already have a license key".' => __('Unexpected response from the server. If you received the license key by e-mail, use "I already have a license key".', 'hydra-booking'),
             'Unlock Features' => __('Unlock Features', 'hydra-booking'),
 
             // Component : availability 

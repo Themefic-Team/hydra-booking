@@ -1877,12 +1877,24 @@ button.tfhb-btn.tfhb-preloader:before {
 .tfhb-meeting-box .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-confirmation-seccess,
 .tfhb-booking-cencel .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-confirmation-seccess {
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
 }
 .tfhb-meeting-box .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-confirmation-seccess img,
 .tfhb-booking-cencel .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-confirmation-seccess img {
+  display: block;
+  float: none;
   height: 66px;
   width: 66px;
-  margin-bottom: 24px;
+  max-width: none;
+  margin: 0 auto 24px auto;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  object-fit: contain;
 }
 .tfhb-meeting-box .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-confirmation-seccess h3,
 .tfhb-booking-cencel .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-confirmation-seccess h3 {
@@ -1996,24 +2008,31 @@ button.tfhb-btn.tfhb-preloader:before {
 }
 .tfhb-meeting-box .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-meeting-confirmation-action,
 .tfhb-booking-cencel .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-meeting-confirmation-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   justify-content: center;
+  width: 100%;
   margin-top: 24px;
-}
-@media only screen and (max-width: 570px) {
-  .tfhb-meeting-box .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-meeting-confirmation-action,
-  .tfhb-booking-cencel .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-meeting-confirmation-action {
-    flex-wrap: wrap;
-  }
 }
 .tfhb-meeting-box .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-meeting-confirmation-action button,
 .tfhb-meeting-box .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-meeting-confirmation-action a,
 .tfhb-booking-cencel .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-meeting-confirmation-action button,
 .tfhb-booking-cencel .tfhb-meeting-card .tfhb-meeting-confirmation .tfhb-meeting-confirmation-action a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  float: none;
+  margin: 0;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  min-width: 158px;
+  width: auto;
   border-radius: 8px;
   border: 1px solid var(--tfhb-surface-background-color);
   background: #FFFFFF;
   padding: 8px 24px;
-  width: 158px;
   color: var(--tfhb-secondary-color);
   font-size: 15px;
   font-style: normal;
